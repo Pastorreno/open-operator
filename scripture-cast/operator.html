@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ScriptureCast - Operator Console</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --panel-bg: #ffffff;
+            --primary: #4a90e2;
+            --text: #333;
+            --border: #ddd;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: var(--bg-color);
+            color: var(--text);
+            display: flex;
+            gap: 20px;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+
+        .column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        h2 { margin-top: 0; color: var(--primary); }
+        
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 15px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 5px;
+            margin-bottom: 5px;
+        }
+
+        button:hover { opacity: 0.9; }
+        button.secondary { background-color: #6c757d; }
+        button.danger { background-color: #dc3545; }
+
+        .verse-display {
+            background: #f8f9fa;
+            padding: 15px;
+            border-left: 4px solid var(--primary);
+            margin-bottom: 15px;
+            min-height: 80px;
+        }
+
+        .saved-verses-list {
+            list-style: none;
+            padding: 0;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .saved-verses-list li {
+            padding: 10px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .saved-verses-list li:hover { background-color: #f0f7ff; }
+
+        .theme-options {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .theme-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+        }
+        .theme-btn.active { border-color: #333; transform: scale(1.1); }
+
+        #status {
+            margin-top: 10px;
+            font-style: italic;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Left Column: Controls -->
+    <div class="column">
+        <div class="panel">
+            <h2>Bible Lookup</h2>
+            <label for="reference">Reference (e.g., John 3:16)</label>
+            <input type="text" id="reference" placeholder="John 3:16">
+            
+            <label for="version">Translation</label>
+            <select id="version">
+                <option value="kjv">King James Version (KJV)</option>
+                <option value="web">World English Bible (WEB)</option>
+                <option value="bbe">Bible in Basic English (BBE)</option>
+                <option value="oeb-us">Open English Bible (OEB)</option>
+            </select>
+
+            <button onclick="fetchVerse()">Fetch Verse</button>
+            <div id="status"></div>
+        </div>
+
+        <div class="panel">
+            <h2>Preview & Edit</h2>
+            <div class="verse-display">
+                <strong id="preview-ref">Reference will appear here</strong>
+                <p id="preview-text" style="margin-top: 10px; font-size: 1.1em;">Text will appear here...</p>
+            </div>
+            <textarea id="custom-text" rows="4" placeholder="Or type custom text/song lyrics here..."></textarea>
+            <input type="text" id="custom-title" placeholder="Custom Title (Optional)">
+            
+            <button onclick="sendToDisplay()" style="width: 100%; font-size: 1.1em; padding: 15px;">Show on Screen</button>
+            <button class="danger" onclick="clearDisplay()" style="width: 100%;">Clear Screen</button>
+        </div>
+    </div>
+
+    <!-- Right Column: Templates & Saved -->
+    <div class="column">
+        <div class="panel">
+            <h2>Themes</h2>
+            <div class="theme-options">
+                <div class="theme-btn" style="background: linear-gradient(to bottom, #000000, #333333);" onclick="setTheme('dark')" title="Dark"></div>
+                <div class="theme-btn" style="background: linear-gradient(to bottom, #ffffff, #cccccc);" onclick="setTheme('light')" title="Light"></div>
+                <div class="theme-btn" style="background: linear-gradient(to bottom, #1a237e, #0d47a1);" onclick="setTheme('blue')" title="Blue"></div>
+                <div class="theme-btn" style="background: linear-gradient(to bottom, #b71c1c, #d32f2f);" onclick="setTheme('red')" title="Red"></div>
+                <div class="theme-btn" style="background: linear-gradient(to bottom, #1b5e20, #388e3c);" onclick="setTheme('green')" title="Green"></div>
+                <div class="theme-btn" style="background: url('https://images.unsplash.com/photo-1499209974431-9dddcece7f88?ixlib=rb-1.2.1&auto=format&fit=crop&w=100&q=80') center/cover;" onclick="setTheme('nature')" title="Nature"></div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>Saved Verses / Playlist</h2>
+            <button class="secondary" onclick="saveCurrentVerse()">Save Current to List</button>
+            <ul class="saved-verses-list" id="savedList">
+                <!-- Saved items go here -->
+            </ul>
+        </div>
+        
+        <div class="panel">
+            <h2>Quick Load Template</h2>
+            <button class="secondary" onclick="loadTemplate('welcome')">Welcome Screen</button>
+            <button class="secondary" onclick="loadTemplate('worship')">Worship Lyrics Base</button>
+        </div>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+        let currentData = { reference: '', text: '' };
+        let savedVerses = [];
+
+        async function fetchVerse() {
+            const ref = document.getElementById('reference').value;
+            const version = document.getElementById('version').value;
+            const status = document.getElementById('status');
+
+            if (!ref) {
+                status.textContent = "Please enter a reference.";
+                return;
+            }
+
+            status.textContent = "Fetching...";
+            
+            try {
+                const result = await ipcRenderer.invoke('fetch-verse', { reference: ref, version });
+                
+                if (result.error) {
+                    status.textContent = "Error: " + result.error;
+                } else {
+                    status.textContent = "Found!";
+                    currentData = {
+                        reference: result.reference,
+                        text: result.text,
+                        translation: result.translation
+                    };
+                    updatePreview();
+                }
+            } catch (err) {
+                status.textContent = "Network error.";
+            }
+        }
+
+        function updatePreview() {
+            document.getElementById('preview-ref').textContent = currentData.reference;
+            document.getElementById('preview-text').textContent = currentData.text;
+            
+            // Also sync custom text area if empty
+            if(!document.getElementById('custom-text').value) {
+                document.getElementById('custom-text').value = currentData.text;
+                document.getElementById('custom-title').value = currentData.reference;
+            }
+        }
+
+        function sendToDisplay() {
+            const title = document.getElementById('custom-title').value || document.getElementById('preview-ref').textContent;
+            const text = document.getElementById('custom-text').value;
+
+            const data = {
+                title: title,
+                text: text,
+                type: 'verse'
+            };
+
+            ipcRenderer.send('update-display', data);
+        }
+
+        function clearDisplay() {
+            ipcRenderer.send('clear-display');
+            document.getElementById('custom-text').value = '';
+            document.getElementById('custom-title').value = '';
+            document.getElementById('preview-ref').textContent = 'Reference will appear here';
+            document.getElementById('preview-text').textContent = 'Text will appear here...';
+        }
+
+        function setTheme(themeName) {
+            ipcRenderer.send('set-theme', themeName);
+            // Visual feedback
+            document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+
+        function saveCurrentVerse() {
+            if (!currentData.text) return;
+            savedVerses.push({ ...currentData, id: Date.now() });
+            renderSavedList();
+        }
+
+        function renderSavedList() {
+            const list = document.getElementById('savedList');
+            list.innerHTML = '';
+            savedVerses.forEach(item => {
+                const li = document.createElement('li');
+                li.innerHTML = `<span><strong>${item.reference}</strong></span> <small>Click to load</small>`;
+                li.onclick = () => {
+                    currentData = item;
+                    updatePreview();
+                    document.getElementById('custom-text').value = item.text;
+                    document.getElementById('custom-title').value = item.reference;
+                };
+                list.appendChild(li);
+            });
+        }
+
+        function loadTemplate(type) {
+            if (type === 'welcome') {
+                document.getElementById('custom-title').value = "Welcome";
+                document.getElementById('custom-text').value = "Welcome to our service today!";
+                sendToDisplay();
+            } else if (type === 'worship') {
+                document.getElementById('custom-title').value = "";
+                document.getElementById('custom-text').value = "";
+                setTheme('dark');
+            }
+        }
+    </script>
+</body>
+</html>
