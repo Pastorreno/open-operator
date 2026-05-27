@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Presentation Display</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            background-color: #000;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            transition: background 0.5s ease;
+        }
+
+        #content-container {
+            padding: 40px;
+            max-width: 90%;
+            z-index: 2;
+        }
+
+        #verse-reference {
+            font-size: 3vw;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s ease;
+        }
+
+        #verse-text {
+            font-size: 4vw;
+            line-height: 1.4;
+            font-weight: 300;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s ease 0.2s;
+        }
+
+        .visible {
+            opacity: 1 !important;
+            transform: translateY(0) !important;
+        }
+
+        /* Themes */
+        .theme-dark {
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            color: #ffffff;
+        }
+
+        .theme-light {
+            background: linear-gradient(135deg, #fdfbfb, #ebedee);
+            color: #333333;
+        }
+        .theme-light #verse-text { text-shadow: none; }
+
+        .theme-blue {
+            background: linear-gradient(135deg, #000428, #004e92);
+            color: #ffffff;
+        }
+
+        .theme-red {
+            background: linear-gradient(135deg, #3a0000, #8b0000);
+            color: #ffcccc;
+        }
+
+        .theme-green {
+            background: linear-gradient(135deg, #001100, #004d00);
+            color: #ccffcc;
+        }
+
+        .theme-nature {
+            background: url('https://images.unsplash.com/photo-1499209974431-9dddcece7f88?ixlib=rb-1.2.1&auto=format&fit=crop&w=1920&q=80') no-repeat center center fixed;
+            background-size: cover;
+            color: #ffffff;
+        }
+        .theme-nature::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.4);
+            z-index: 1;
+        }
+        .theme-nature #content-container { position: relative; z-index: 2; }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body class="theme-dark">
+
+    <div id="content-container">
+        <div id="verse-reference"></div>
+        <div id="verse-text"></div>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+
+        const refEl = document.getElementById('verse-reference');
+        const textEl = document.getElementById('verse-text');
+        const bodyEl = document.body;
+
+        // Listen for updates from main process
+        ipcRenderer.on('display-update', (event, data) => {
+            refEl.textContent = data.title;
+            textEl.textContent = data.text;
+
+            // Reset animation
+            refEl.classList.remove('visible');
+            textEl.classList.remove('visible');
+
+            // Trigger reflow
+            void refEl.offsetWidth;
+
+            // Start animation
+            refEl.classList.add('visible');
+            textEl.classList.add('visible');
+            
+            bodyEl.classList.remove('hidden');
+        });
+
+        ipcRenderer.on('display-clear', () => {
+            refEl.classList.remove('visible');
+            textEl.classList.remove('visible');
+            setTimeout(() => {
+                refEl.textContent = '';
+                textEl.textContent = '';
+                bodyEl.classList.add('hidden');
+            }, 500);
+        });
+
+        ipcRenderer.on('set-theme', (event, themeName) => {
+            // Remove all theme classes
+            bodyEl.classList.remove('theme-dark', 'theme-light', 'theme-blue', 'theme-red', 'theme-green', 'theme-nature');
+            // Add new theme
+            bodyEl.classList.add(`theme-${themeName}`);
+        });
+    </script>
+</body>
+</html>
