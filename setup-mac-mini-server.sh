@@ -85,6 +85,41 @@ brew_install_if_missing() {
   fi
 }
 
+# npm_global_prefix_writable
+# True if the current npm global prefix can receive 'npm install -g' as this user.
+# Node installed from the official .pkg lives under root-owned /usr/local, which is
+# why a plain 'npm install -g' fails with EACCES.
+npm_global_prefix_writable() {
+  local prefix; prefix="$(npm config get prefix 2>/dev/null)"
+  [[ -n "$prefix" ]] || return 1
+  [[ -w "$prefix/lib/node_modules" ]] || [[ -w "$prefix" ]]
+}
+
+# setup_user_npm_prefix
+# Points npm's global installs at a user-owned ~/.npm-global so no sudo is needed,
+# now or for any future global package. Idempotent: safe to call repeatedly.
+setup_user_npm_prefix() {
+  local npmdir="$HOME/.npm-global"
+  local binpath="$npmdir/bin"
+  mkdir -p "$npmdir"
+  npm config set prefix "$npmdir" >/dev/null 2>&1
+  # Make the new global bin visible to this run.
+  case ":$PATH:" in
+    *":$binpath:"*) ;;
+    *) export PATH="$binpath:$PATH" ;;
+  esac
+  # Persist to the right shell rc, once.
+  local rc line
+  if [[ "${SHELL:-}" == */zsh ]]; then rc="$HOME/.zshrc"; else rc="$HOME/.bash_profile"; fi
+  line='export PATH="$HOME/.npm-global/bin:$PATH"'
+  if [[ -f "$rc" ]] && grep -Fq '.npm-global/bin' "$rc"; then
+    ok "PATH for ~/.npm-global/bin already present in $rc"
+  else
+    printf '\n# Added by setup-mac-mini-server.sh: user-local npm global bin\n%s\n' "$line" >> "$rc"
+    ok "Added ~/.npm-global/bin to PATH in $rc (open a new shell to pick it up)"
+  fi
+}
+
 # ----- 1. core tool sanity check -------------------------------------------
 info "Verifying core tools (git / python / node / npm)"
 for tool in git python3 node npm; do
@@ -114,11 +149,25 @@ if command -v npm >/dev/null 2>&1; then
   if npm ls -g --depth=0 pm2 >/dev/null 2>&1; then
     ok "pm2 already installed globally ($(pm2 -v 2>/dev/null || echo '?'))"
   else
+    # The official Node .pkg installs into root-owned /usr/local, so a plain
+    # 'npm install -g' fails with EACCES. Switch to a user-owned prefix first.
+    if ! npm_global_prefix_writable; then
+      warn "npm global prefix '$(npm config get prefix 2>/dev/null)' isn't writable by $(whoami)."
+      info "Configuring a user-local npm prefix (~/.npm-global) so no sudo is needed ..."
+      setup_user_npm_prefix
+    fi
     info "Installing pm2 globally via npm ..."
     if npm install -g pm2; then
       ok "pm2 installed ($(pm2 -v 2>/dev/null || echo '?'))"
     else
-      warn "pm2 install failed. Check 'npm config get prefix' is writable: $(npm config get prefix 2>/dev/null)"
+      # Last-resort: an EACCES we didn't predict. Set up the user prefix and retry once.
+      warn "pm2 install failed; setting up user-local npm prefix and retrying ..."
+      setup_user_npm_prefix
+      if npm install -g pm2; then
+        ok "pm2 installed ($(pm2 -v 2>/dev/null || echo '?'))"
+      else
+        warn "pm2 still failed. Inspect the npm log printed above, or try: sudo npm install -g pm2"
+      fi
     fi
   fi
 
